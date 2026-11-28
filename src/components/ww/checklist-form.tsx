@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { readTracking } from "@/components/pentest/request-form";
 import { wwPaths } from "@/components/ww/paths";
 import { Button } from "@/components/ui/button";
+import { ConsentBox, readConsent } from "@/components/ui/consent-box";
 import { Input } from "@/components/ui/field";
 import { site } from "@/lib/site";
 
@@ -62,6 +63,7 @@ export function ChecklistForm() {
           location: data.get("location"),
           newsletter: data.get("newsletter") === "on",
           tracking: readTracking(),
+          consent: readConsent(data),
         }),
       });
       if (!response.ok) {
@@ -164,6 +166,8 @@ export function ChecklistForm() {
         aria-hidden="true"
         className="hidden"
       />
+
+      <ConsentBox lang="en" />
 
       <Button type="submit" size="lg" disabled={status === "sending"}>
         {status === "sending" ? "Sending…" : "Send me the free checklist"}

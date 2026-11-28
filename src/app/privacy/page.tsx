@@ -126,9 +126,56 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p className={p}>
-            That&rsquo;s the complete list. This site sets no cookies, runs
-            no analytics, and has no tracking pixels or advertising scripts —
-            there is nothing else being collected in the background.
+            The forms and tools described further down (teacher guide
+            request, workshop request, free tools) collect only what is listed
+            for each of them. This site sets no cookies, runs no analytics,
+            and has no tracking pixels or advertising scripts &mdash; there is
+            nothing else being collected in the background.
+          </p>
+
+          <h2 className={h2}>New forms: teacher guide and workshop requests</h2>
+          <p className={p}>
+            If you request the teacher guide for our{" "}
+            <Link href="/schools" className="text-blue-600 underline underline-offset-2 hover:text-blue-800">classroom CTF</Link>,
+            we receive:
+          </p>
+          <ul className={ul}>
+            <li className={li}>your name, school and email address</li>
+            <li className={li}>your country</li>
+            <li className={li}>
+              if you fill them in: your class size and a message
+            </li>
+            <li className={li}>
+              which page you used and, if you came from one of our ads, the
+              ad click ID and campaign tags
+            </li>
+          </ul>
+          <p className={p}>
+            We email you the links to the teacher guide and the classroom,
+            and a board member gets a notice of your request.
+          </p>
+          <p className={p}>
+            If you request a{" "}
+            <Link href="/workshops" className="text-blue-600 underline underline-offset-2 hover:text-blue-800">workshop</Link>,
+            we receive:
+          </p>
+          <ul className={ul}>
+            <li className={li}>
+              your name, email address and organisation
+            </li>
+            <li className={li}>
+              if you fill them in: the type of organisation, group size,
+              in-person or online, location and a message
+            </li>
+            <li className={li}>
+              which page you used and, if you came from one of our ads, the
+              ad click ID and campaign tags
+            </li>
+          </ul>
+          <p className={p}>
+            Both requests are handled like the forms above: they go to the
+            board by email and into the private Google Sheet, and we delete
+            them once we no longer need them to answer you and follow up.
           </p>
 
           <h2 className={h2}>Google Ads</h2>
@@ -137,10 +184,50 @@ export default function PrivacyPage() {
             and our volunteer roles with Google Ads. When you click one of those ads, Google
             adds a click ID to the link. If you then send a form, that click
             ID is sent along with it, and we report to Google Ads that the ad
-            led to a request, signup or application. We send Google only the click ID and
-            the time, never what you wrote in the form. Nothing is stored on your device for this:
-            no cookies and no Google scripts are used on our site.
+            led to a request, signup or application. This only happens if you tick
+            the optional consent box that appears next to the send button when
+            you arrived through one of our ads. The box is never ticked for you,
+            and the form works the same if you leave it empty. If you don&rsquo;t
+            tick it, the click ID is not reported to Google Ads. When you do, we
+            send Google only the click ID and the time, never what you wrote in
+            the form. Nothing is stored on your device for this: no cookies and
+            no Google scripts are used on our site.
           </p>
+
+          <h2 className={h2}>Free tools</h2>
+          <p className={p}>
+            Our{" "}
+            <Link href="/tools" className="text-blue-600 underline underline-offset-2 hover:text-blue-800">free security tools</Link>{" "}
+            need no account. None of them sets cookies or uses analytics.
+          </p>
+          <ul className={ul}>
+            <li className={li}>
+              <strong>Link and website checker.</strong> The address you paste
+              is sent to our own backend, which reads the public domain
+              registration record for it. It never opens the link. The result
+              is cached for about an hour and is not linked to you.
+            </li>
+            <li className={li}>
+              <strong>Website security check.</strong> Our backend makes one
+              normal request to the homepage you enter, plus public DNS
+              lookups. Nothing else on the site is touched. If you ask for the
+              report by email, we store your email address, your organisation
+              name and the website that was checked, and email you the report.
+            </li>
+            <li className={li}>
+              <strong>Password checker.</strong> It runs in your browser. Your
+              password is never sent anywhere. The optional breach check sends
+              only the first 5 characters of a scrambled (hashed) version of
+              it to our backend, which asks the Pwned Passwords service and
+              passes the answer back. The rest of the hash, and the password
+              itself, never leave your device.
+            </li>
+            <li className={li}>
+              <strong>&ldquo;Report as a scam&rdquo; and &ldquo;I got this
+              too&rdquo;.</strong> We store the address or scam page and your
+              optional comment. We don&rsquo;t ask for your name or email.
+            </li>
+          </ul>
 
           <h2 className={h2}>How we use it, and who sees it</h2>
           <p className={p}>
@@ -149,8 +236,9 @@ export default function PrivacyPage() {
             handles it. That email is delivered via Resend, an
             email-sending service acting only on our instructions as a data
             processor; we don&rsquo;t use it for anything beyond delivering
-            your message. Penetration test requests, checklist signups and
-            team applications are also copied to a private Google Sheet that
+            your message. Penetration test requests, checklist signups,
+            teacher guide and workshop requests, website security report
+            requests and team applications are also copied to a private Google Sheet that
             only the board can open, so we can follow up and see which of our
             ads lead to requests; Google stores that Sheet for us as a data
             processor. For team applications, the Sheet gets only your name,

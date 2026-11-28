@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ConsentBox, readConsent } from "@/components/ui/consent-box";
 import { Input, Textarea } from "@/components/ui/field";
 import { readTracking } from "@/components/pentest/request-form";
 import type { HiringProgram } from "@/lib/content";
@@ -206,6 +207,7 @@ export function HiringApply({
           lang: "en",
           source_page: window.location.pathname,
           tracking: readTracking(),
+          consent: readConsent(data),
         }),
       });
       if (!response.ok) {
@@ -568,6 +570,8 @@ export function HiringApply({
                   aria-hidden="true"
                   className="hidden"
                 />
+
+                <ConsentBox lang="en" />
 
                 <Button type="submit" size="lg" disabled={status === "sending"}>
                   {status === "sending" ? "Sending application…" : "Send application"}

@@ -35,6 +35,30 @@ export type Guide = {
   related: string[];
 };
 
+/** Free tool each guide points to, by slug. */
+const GUIDE_TOOLS: Record<string, { label: string; href: string; body: string }> = {
+  "strong-passwords": {
+    label: "Check your password's strength",
+    href: "/tools/password-checker",
+    body: "It runs in your browser. Your password is never sent anywhere.",
+  },
+  "is-this-link-safe": {
+    label: "Paste a link into our free link checker",
+    href: "/tools/link-checker",
+    body: "We look at the address without ever opening the link.",
+  },
+  "website-malware-check": {
+    label: "Run the free website security check",
+    href: "/tools/website-check",
+    body: "A quick, passive check of your homepage, with a plain-language grade.",
+  },
+  "website-hacked": {
+    label: "Run the free website security check",
+    href: "/tools/website-check",
+    body: "A quick, passive check of your homepage, with a plain-language grade.",
+  },
+};
+
 export const GUIDE_UPDATED = "1 November 2026";
 
 /** Renders **bold**, *italic*, `code` and [text](href) inside a string. */
@@ -173,11 +197,11 @@ function Section({ section }: { section: GuideSection }) {
 
 /**
  * Layout for the worldwide guide pages. Each guide answers the searches in
- * its H2s, carries the checklist signup (the conversion) after the first
- * section and at the end, and points organisations to the free AI pentest.
+ * its H2s, carries the checklist signup (the conversion) under the intro
+ * and at the end, and points organisations to the free AI pentest.
  */
 export function GuidePage({ guide, related }: { guide: Guide; related: Guide[] }) {
-  const [first, ...rest] = guide.sections;
+  const tool = GUIDE_TOOLS[guide.slug];
   const cta = guide.pentestCta ?? {
     title: "Run an organisation?",
     body: "Get a free AI pentest of your website. Our volunteer cybersecurity specialists check every finding and send you a plain-language report on what to fix first.",
@@ -206,11 +230,20 @@ export function GuidePage({ guide, related }: { guide: Guide; related: Guide[] }
             </p>
           </header>
 
-          {first && <Section section={first} />}
-
           <ChecklistBox />
 
-          {rest.map((section) => (
+          {tool && (
+            <aside className="flex flex-col gap-3 rounded-card border border-blue-200 bg-white p-6 md:p-8">
+              <p className="font-body text-[15px] leading-relaxed text-gray-700">{tool.body}</p>
+              <div>
+                <ButtonLink href={tool.href} size="lg">
+                  {tool.label}
+                </ButtonLink>
+              </div>
+            </aside>
+          )}
+
+          {guide.sections.map((section) => (
             <Section key={section.heading} section={section} />
           ))}
 
@@ -226,7 +259,7 @@ export function GuidePage({ guide, related }: { guide: Guide; related: Guide[] }
             </div>
           </aside>
 
-          <ChecklistBox title="Keep the basics on one page" />
+          <ChecklistBox />
 
           {related.length > 0 && (
             <nav aria-label="More guides" className="flex flex-col gap-3 border-t border-blue-200 pt-8">

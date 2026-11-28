@@ -1,6 +1,7 @@
 // Runs after `next build`. The site is a static export with one root layout,
-// which always renders <html lang="en">. Pages whose route ends in /nl, and
-// the student pages under /join/studenten, are Dutch, so rewrite their exported HTML to lang="nl" — what screen readers,
+// which always renders <html lang="en">. Pages whose route ends in /nl, the
+// student pages under /join/studenten, everything under /oplichting and the
+// bedankt children of the /nl tool and workshop pages are Dutch, so rewrite their exported HTML to lang="nl" — what screen readers,
 // browsers' translate prompts and search engines read before any script runs.
 // src/components/site/html-lang.tsx keeps the attribute in sync after
 // client-side navigation.
@@ -23,7 +24,12 @@ for await (const file of htmlFiles(OUT)) {
   // out/grants/ai-pentest/nl.html, or out/…/nl/index.html with trailing slashes.
   const isDutch =
     /[\\/]nl(\.html|[\\/]index\.html)$/.test(file) ||
-    /[\\/]join[\\/]studenten(\.html|[\\/].*\.html)$/.test(file);
+    /[\\/]join[\\/]studenten(\.html|[\\/].*\.html)$/.test(file) ||
+    // /oplichting and everything under it.
+    /[\\/]oplichting(\.html|[\\/].*\.html)$/.test(file) ||
+    // Children of the /nl tool and workshop pages, such as nl/bedankt.html or
+    // nl/bedankt/index.html (the /nl pages themselves match the first test).
+    /[\\/](tools[\\/](website-check|link-checker|website-checker)|workshops)[\\/]nl[\\/].*\.html$/.test(file);
   if (!isDutch) continue;
 
   const html = await readFile(file, "utf8");

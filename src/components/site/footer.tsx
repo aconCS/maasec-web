@@ -11,6 +11,10 @@ const columns = [
       { href: "/projects", label: "Projects" },
       { href: "/events", label: "Events" },
       { href: "/learn", label: "Learn" },
+      { href: "/tools", label: "Free security tools" },
+      { href: "/scams", label: "Scam library" },
+      { href: "/schools", label: "For schools" },
+      { href: "/workshops", label: "Workshops" },
     ],
   },
   {

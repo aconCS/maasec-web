@@ -4,12 +4,16 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 /**
- * Dutch routes: pages ending in /nl (e.g. /grants/ai-pentest/nl) and the
- * student pages under /join/studenten. Keep in sync with
+ * Dutch routes: pages ending in /nl (e.g. /grants/ai-pentest/nl) and their
+ * children (the "bedankt" pages), the student pages under /join/studenten
+ * and the scam library under /oplichting. Keep in sync with
  * scripts/set-html-lang.mjs.
  */
 export function langForPath(pathname: string): "nl" | "en" {
-  return /\/nl\/?$/.test(pathname) || /^\/join\/studenten(\/|$)/.test(pathname)
+  return /\/nl\/?$/.test(pathname) ||
+    /^\/join\/studenten(\/|$)/.test(pathname) ||
+    /^\/oplichting(\/|$)/.test(pathname) ||
+    /^\/(tools\/[\w-]+|workshops)\/nl\//.test(pathname)
     ? "nl"
     : "en";
 }
