@@ -17,7 +17,20 @@
     // AI pentest requests from /grants/ai-pentest go to the board member
     // coordinating them instead of the shared inbox.
     "PENTEST_MAIL_TO": "lukatoplak2005@gmail.com"
-  }
+  },
+
+  // Per-IP limits that need no setup in the dashboard (Workers Rate Limiting,
+  // GA since 2025-09; needs wrangler >= 4.36). Counted per Cloudflare
+  // location, so they are approximate by design; the Worker also keeps a
+  // small in-memory limit and works without these bindings.
+  // namespace_id only has to be unique within the account.
+  // https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+  "ratelimits": [
+    // Link checker, website check, password check: one person runs a few.
+    { "name": "TOOL_LIMITER", "namespace_id": "7301", "simple": { "limit": 20, "period": 60 } },
+    // Forms that send email: same 5 a minute the KV limit always used.
+    { "name": "LEAD_LIMITER", "namespace_id": "7302", "simple": { "limit": 5, "period": 60 } }
+  ]
 
   // RESEND_API_KEY is a secret, never a var:
   //   npx wrangler secret put RESEND_API_KEY

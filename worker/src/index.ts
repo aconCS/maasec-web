@@ -3,44 +3,36 @@
  *
  * The website is a static export on GitHub Pages, which cannot run server
  * code, so this Worker is the one piece of backend the site has. It receives
- * the join form, validates it, and emails the board via Resend.
+ * the join form, validates it, and emails the board via Resend. It also
+ * runs the free tools (link check, website check, password check) and their
+ * lead forms; see docs/tools-api.md for the contract and the files next to
+ * this one for the code.
  *
  * Deploy from the `worker/` directory:
  *   npx wrangler deploy
  *   npx wrangler secret put RESEND_API_KEY
  */
 
-type Env = {
-  /** Comma-separated list of origins allowed to POST here. */
-  ALLOWED_ORIGINS: string;
-  /** Verified Resend sender, e.g. "MaaSec <noreply@maasec.com>". */
-  MAIL_FROM: string;
-  /** Where applications land. */
-  MAIL_TO: string;
-  /** Where AI pentest requests land; falls back to MAIL_TO. */
-  PENTEST_MAIL_TO?: string;
-  /**
-   * Google Apps Script web app that appends each lead to the leads Sheet,
-   * and the shared token it checks. Both are secrets (`wrangler secret put`);
-   * while either is missing, leads are only emailed.
-   */
-  SHEET_WEBHOOK_URL?: string;
-  SHEET_TOKEN?: string;
-  /** Resend API key — set via `wrangler secret put`, never in wrangler.jsonc. */
-  RESEND_API_KEY?: string;
-  /**
-   * Optional KV namespace; when bound, enables per-IP rate limiting. Typed
-   * structurally so this Worker needs no Cloudflare types package.
-   */
-  RATE_LIMIT?: {
-    get(key: string): Promise<string | null>;
-    put(
-      key: string,
-      value: string,
-      options?: { expirationTtl?: number },
-    ): Promise<void>;
-  };
-};
+import {
+  type Consent,
+  type Ctx,
+  type Env,
+  type FormLang,
+  SITE_URL,
+  type SheetLead,
+  boardInbox,
+  formLang,
+  json,
+  parseConsent,
+  parseSourcePage,
+  parseTracking,
+  postToSheet,
+  sendResend,
+  sheetTracking,
+} from "./common";
+import { handleScamReport, handleSiteCheckReport, handleTeacher, handleWorkshop } from "./leads";
+import { type LimitClass, overLimit } from "./limits";
+import { handlePwnedRange, handleLinkCheck, handleSiteCheck } from "./tools";
 
 const TEAM_IDS = ["ctf", "consultancy", "marketing", "swe", "events"] as const;
 type TeamId = (typeof TEAM_IDS)[number];
@@ -53,6 +45,9 @@ const AFFILIATIONS = ["um-student", "other-student", "industry", "other"] as con
 
 /** Keep in sync with orgTypes in src/components/pentest/request-form.tsx. */
 const PENTEST_ORG_TYPES = ["small-business", "non-profit", "community", "other"] as const;
+
+/** Kinds that run a free tool rather than submit a lead. */
+const TOOL_KINDS = new Set(["linkcheck", "sitecheck", "pwned-range"]);
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
@@ -80,18 +75,6 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   };
 }
 
-function json(
-  body: unknown,
-  status: number,
-  cors: Record<string, string>,
-  extra: Record<string, string> = {},
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json", ...cors, ...extra },
-  });
-}
-
 type Application = {
   name: string;
   surname: string;
@@ -113,6 +96,8 @@ type HiringApplication = {
   lang: FormLang;
   sourcePage: string;
   tracking: Record<string, string>;
+  /** Cookie-banner answer, copied to the Sheet. */
+  consent: Consent;
   program: HiringProgramId;
   role: string;
   name: string;
@@ -124,12 +109,6 @@ type HiringApplication = {
   hours: string;
   motivation: string;
 };
-
-/** The part of the Workers runtime context this Worker uses. */
-type Ctx = { waitUntil(promise: Promise<unknown>): void };
-
-/** Public site, for links in emails. */
-const SITE_URL = "https://maasec.com";
 
 type PentestRequest = {
   /** Page version the form was sent from: nl, en or ww. */
@@ -143,6 +122,7 @@ type PentestRequest = {
   location: string;
   message: string;
   tracking: Record<string, string>;
+  consent: Consent;
 };
 
 /**
@@ -258,6 +238,7 @@ function parseHiring(input: unknown): HiringApplication | string {
     lang: formLang(data.lang, "en"),
     sourcePage: parseSourcePage(data.source_page),
     tracking: parseTracking(data.tracking),
+    consent: parseConsent(data.consent),
     program: program as HiringProgramId,
     role,
     name,
@@ -299,49 +280,9 @@ const PENTEST_MESSAGES: Record<PentestLang, Record<string, string>> = {
   },
 };
 
-/** Page version a form reports (nl, en or ww), recorded with the lead. */
-type FormLang = "nl" | "en" | "ww";
-
-function formLang(input: unknown, fallback: FormLang): FormLang {
-  return input === "nl" || input === "en" || input === "ww" ? input : fallback;
-}
-
 function pentestLang(input: unknown): PentestLang {
   const lang = (input as Record<string, unknown> | null)?.lang;
   return lang === "nl" ? "nl" : "en";
-}
-
-/** URL parameters the landing page forwards for ad attribution. */
-const TRACKING_KEYS = [
-  "gclid",
-  "gbraid",
-  "wbraid",
-  "utm_source",
-  "utm_medium",
-  "utm_campaign",
-  "utm_term",
-  "utm_content",
-] as const;
-
-function parseTracking(input: unknown): Record<string, string> {
-  if (typeof input !== "object" || input === null) return {};
-  const data = input as Record<string, unknown>;
-  const tracking: Record<string, string> = {};
-  for (const key of TRACKING_KEYS) {
-    const value = data[key];
-    if (typeof value !== "string") continue;
-    // Printable characters only, so nothing odd ends up in the email.
-    const clean = value.replace(/[^\x20-\x7E -￿]/g, "").trim().slice(0, 512);
-    if (clean) tracking[key] = clean;
-  }
-  return tracking;
-}
-
-/** Path of the page a form was sent from, e.g. /grants/ai-pentest/ww. */
-function parseSourcePage(input: unknown): string {
-  if (typeof input !== "string") return "";
-  const value = input.trim();
-  return /^\/[\w\-./]{0,199}$/.test(value) ? value : "";
 }
 
 /**
@@ -407,6 +348,7 @@ function parsePentest(input: unknown, lang: PentestLang): PentestRequest | strin
     location,
     message,
     tracking,
+    consent: parseConsent(data.consent),
   };
 }
 
@@ -545,6 +487,7 @@ type ChecklistSignup = {
   newsletter: boolean;
   sourcePage: string;
   tracking: Record<string, string>;
+  consent: Consent;
 };
 
 /**
@@ -570,41 +513,8 @@ function parseChecklist(input: unknown): ChecklistSignup | string {
     newsletter: data.newsletter === true,
     sourcePage: parseSourcePage(data.source_page),
     tracking: parseTracking(data.tracking),
+    consent: parseConsent(data.consent),
   };
-}
-
-/**
- * One row for the leads Sheet. Keys must match the Sheet's columns exactly;
- * missing values are empty strings.
- */
-type SheetLead = Record<
-  | "received_at" | "lang" | "name" | "email" | "organisation" | "orgType"
-  | "website" | "location" | "message" | "authorised"
-  | "gclid" | "gbraid" | "wbraid"
-  | "utm_source" | "utm_medium" | "utm_campaign" | "utm_term" | "utm_content"
-  | "lead_type" | "source_page" | "newsletter",
-  string
->;
-
-function sheetTracking(tracking: Record<string, string>) {
-  const keys = ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
-  return Object.fromEntries(keys.map((key) => [key, tracking[key] ?? ""])) as Pick<SheetLead, (typeof keys)[number]>;
-}
-
-/**
- * Copies a lead to the Sheet in the background, after the email has gone
- * out. Never delays or fails the form: errors are swallowed, and nothing
- * here logs the token.
- */
-function postToSheet(lead: SheetLead, env: Env, ctx: Ctx): void {
-  if (!env.SHEET_WEBHOOK_URL || !env.SHEET_TOKEN) return;
-  ctx.waitUntil(
-    fetch(env.SHEET_WEBHOOK_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: env.SHEET_TOKEN, lead }),
-    }).catch(() => {}),
-  );
 }
 
 function pentestSheetLead(lead: PentestRequest, receivedAt: Date): SheetLead {
@@ -624,6 +534,7 @@ function pentestSheetLead(lead: PentestRequest, receivedAt: Date): SheetLead {
     source_page: lead.sourcePage,
     // The pentest form has no newsletter box.
     newsletter: "",
+    consent: lead.consent,
   };
 }
 
@@ -670,6 +581,7 @@ function volunteerSheetLead(app: HiringApplication, receivedAt: Date): SheetLead
     lead_type: "volunteer",
     source_page: app.sourcePage,
     newsletter: "",
+    consent: app.consent,
   };
 }
 
@@ -689,31 +601,8 @@ function checklistSheetLead(signup: ChecklistSignup, receivedAt: Date): SheetLea
     lead_type: "checklist",
     source_page: signup.sourcePage,
     newsletter: signup.newsletter ? "yes" : "no",
+    consent: signup.consent,
   };
-}
-
-async function sendResend(
-  env: Env,
-  tag: string,
-  message: { to: string; subject: string; text: string; reply_to?: string },
-): Promise<boolean> {
-  if (!env.RESEND_API_KEY) {
-    console.info(`[${tag}] RESEND_API_KEY unset — would have sent to ${message.to}:\n${message.text}`);
-    return true;
-  }
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ from: env.MAIL_FROM, ...message }),
-  });
-  if (!response.ok) {
-    console.error(`[${tag}] Resend error`, response.status, await response.text());
-    return false;
-  }
-  return true;
 }
 
 /**
@@ -861,18 +750,23 @@ export default {
       return json({ error: "Not allowed." }, 403, {});
     }
 
-    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (await overRateLimit(ip, env)) {
-      return json({ error: "Too many attempts. Give it a minute." }, 429, cors, {
-        "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS),
-      });
-    }
-
     let body: unknown;
     try {
       body = await request.json();
     } catch {
       return json({ error: "Invalid request." }, 400, cors);
+    }
+    const kind = (body as Record<string, unknown> | null)?.kind;
+
+    // Tools are used several times in a row by one person and cost no email,
+    // so they get a looser limit than the forms. The KV limit stays on the
+    // forms only, where it always was the point.
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const limitClass: LimitClass = typeof kind === "string" && TOOL_KINDS.has(kind) ? "tool" : "lead";
+    if ((limitClass === "lead" && (await overRateLimit(ip, env))) || (await overLimit(env, limitClass, ip))) {
+      return json({ error: "Too many attempts. Give it a minute." }, 429, cors, {
+        "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS),
+      });
     }
 
     // Honeypot: hidden from people, irresistible to bots. Report success so
@@ -886,10 +780,19 @@ export default {
     // team's commission form ("kind": "commission"), project hiring on
     // /hiring ("kind": "hiring"), pentest requests from
     // /grants/ai-pentest ("kind": "pentest"), and security checklist
-    // signups ("kind": "checklist"). Keeping them on the
-    // same Worker avoids a second URL, secret, and deploy for one more
-    // form with an identical trust boundary.
-    const kind = (body as Record<string, unknown> | null)?.kind;
+    // signups ("kind": "checklist"), plus the free tools and their lead
+    // forms (see docs/tools-api.md). Keeping them on the same Worker avoids
+    // a second URL, secret, and deploy for one more form with an identical
+    // trust boundary.
+    const data = body as Record<string, unknown>;
+    if (kind === "linkcheck") return handleLinkCheck(data, cors);
+    if (kind === "sitecheck") return handleSiteCheck(data, cors);
+    if (kind === "pwned-range") return handlePwnedRange(data, cors);
+    if (kind === "sitecheck-report") return handleSiteCheckReport(data, env, ctx, cors);
+    if (kind === "teacher") return handleTeacher(data, env, ctx, cors);
+    if (kind === "workshop") return handleWorkshop(data, env, ctx, cors);
+    if (kind === "scam-report") return handleScamReport(data, env, ctx, cors);
+
     if (kind === "commission") {
       const parsed = parseCommission(body);
       if (typeof parsed === "string") {
@@ -924,7 +827,7 @@ export default {
       // or fail the signup.
       ctx.waitUntil(
         sendResend(env, "checklist-notice", {
-          to: env.PENTEST_MAIL_TO || env.MAIL_TO,
+          to: boardInbox(env),
           subject: `[Checklist signup] ${parsed.email}`,
           text: checklistNotice(parsed, receivedAt),
         }).catch(() => false),

@@ -12,6 +12,7 @@ import {
   type StudentTeamId,
 } from "@/components/students/copy";
 import { Button } from "@/components/ui/button";
+import { ConsentBox, readConsent } from "@/components/ui/consent-box";
 import { Input, Textarea } from "@/components/ui/field";
 
 type Status = "idle" | "sending" | "done" | "error";
@@ -82,6 +83,7 @@ export function VolunteerForm({
           lang,
           source_page: window.location.pathname,
           tracking: readTracking(),
+          consent: readConsent(data),
         }),
       });
       if (!response.ok) {
@@ -225,6 +227,8 @@ export function VolunteerForm({
         aria-hidden="true"
         className="hidden"
       />
+
+      <ConsentBox lang={lang === "nl" ? "nl" : "en"} />
 
       <Button type="submit" size="lg" disabled={status === "sending"}>
         {status === "sending" ? t.sending : t.submit}
